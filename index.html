@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ConvertBox — 個人向け変換ツール</title>
+
+  <!-- SEO -->
+  <meta name="description" content="URL→QRコード・PDF→JPEG・画像変換・テキスト変換を完全ブラウザ内で処理する個人向け変換ツール。ファイルがサーバーに送信されないプライベート設計。" />
+  <meta name="keywords" content="QRコード,PDF変換,JPEG,画像変換,テキスト変換,ブラウザツール,無料" />
+  <meta name="author" content="ConvertBox" />
+  <meta name="robots" content="noindex, nofollow" />
+
+  <!-- OGP -->
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="ConvertBox — 個人向け変換ツール" />
+  <meta property="og:description" content="QRコード生成・PDF→JPEG・画像変換・テキスト変換を完全ブラウザ内で処理" />
+  <meta property="og:image" content="icons/og-image.png" />
+
+  <!-- PWA -->
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#6366f1" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="ConvertBox" />
+  <link rel="apple-touch-icon" href="icons/icon-192.png" />
+
+  <!-- Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Noto+Sans+JP:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Icons -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.5.0/css/all.min.css" />
+
+  <!-- Style -->
+  <link rel="stylesheet" href="css/style.css" />
+
+  <!-- Libraries (CDN) -->
+  <!-- QR Code (ブラウザ対応版) -->
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+  <!-- PDF.js -->
+  <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
+  <!-- JSZip for batch downloads -->
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+  <!-- FileSaver -->
+  <script src="https://cdn.jsdelivr.net/npm/file-saver@2.0.5/dist/FileSaver.min.js"></script>
+</head>
+<body>
+
+<!-- Toast通知 -->
+<div id="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+<!-- ローディングオーバーレイ -->
+<div id="loading-overlay" class="loading-overlay hidden" role="status" aria-label="処理中">
+  <div class="loading-box">
+    <div class="spinner"></div>
+    <p id="loading-text">処理中…</p>
+    <div class="progress-bar-wrap">
+      <div id="loading-progress" class="progress-bar-inner" style="width:0%"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ヘッダー -->
+<header class="app-header">
+  <div class="header-inner">
+    <div class="logo">
+      <span class="logo-icon">⚡</span>
+      <span class="logo-text">ConvertBox</span>
+    </div>
+    <nav class="header-nav">
+      <span class="badge-private"><i class="fa-solid fa-lock"></i> ブラウザ内処理</span>
+    </nav>
+  </div>
+</header>
+
+<!-- メインコンテンツ -->
+<main class="app-main">
+
+  <!-- タブナビゲーション -->
+  <div class="tab-nav-wrap">
+    <nav class="tab-nav" role="tablist" aria-label="変換メニュー">
+      <button class="tab-btn active" role="tab" aria-selected="true"
+              aria-controls="panel-qr" id="tab-qr"
+              data-tab="qr" title="Alt+1">
+        <i class="fa-solid fa-qrcode"></i>
+        <span>QRコード</span>
+      </button>
+      <button class="tab-btn" role="tab" aria-selected="false"
+              aria-controls="panel-pdf" id="tab-pdf"
+              data-tab="pdf" title="Alt+2">
+        <i class="fa-solid fa-file-pdf"></i>
+        <span>PDF → JPEG</span>
+      </button>
+      <button class="tab-btn" role="tab" aria-selected="false"
+              aria-controls="panel-img" id="tab-img"
+              data-tab="img" title="Alt+3">
+        <i class="fa-solid fa-image"></i>
+        <span>画像変換</span>
+      </button>
+      <button class="tab-btn" role="tab" aria-selected="false"
+              aria-controls="panel-text" id="tab-text"
+              data-tab="text" title="Alt+4">
+        <i class="fa-solid fa-font"></i>
+        <span>テキスト変換</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- ========== QRコード タブ ========== -->
+  <section id="panel-qr" class="tab-panel active" role="tabpanel" aria-labelledby="tab-qr">
+    <div class="panel-inner">
+      <div class="panel-header">
+        <h2><i class="fa-solid fa-qrcode"></i> URL → QRコード</h2>
+        <p class="panel-desc">URLを入力するとリアルタイムでQRコードを生成します</p>
+      </div>
+
+      <div class="qr-layout">
+        <!-- 入力パネル -->
+        <div class="card qr-input-card">
+          <div class="form-group">
+            <label for="qr-url" class="form-label">URL / テキスト</label>
+            <textarea id="qr-url" class="form-textarea" rows="3"
+              placeholder="https://example.com"
+              aria-describedby="qr-url-hint"></textarea>
+            <p id="qr-url-hint" class="form-hint">URLまたは任意のテキストを入力してください</p>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="qr-size" class="form-label">サイズ: <span id="qr-size-val">300</span>px</label>
+              <input type="range" id="qr-size" class="form-range"
+                min="100" max="1000" value="300" step="50" />
+            </div>
+            <div class="form-group">
+              <label for="qr-ecl" class="form-label">エラー訂正レベル</label>
+              <select id="qr-ecl" class="form-select">
+                <option value="L">L — 低 (7%)</option>
+                <option value="M" selected>M — 中 (15%)</option>
+                <option value="Q">Q — 高 (25%)</option>
+                <option value="H">H — 最高 (30%)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="qr-color-dark" class="form-label">前景色</label>
+              <input type="color" id="qr-color-dark" class="form-color" value="#000000" />
+            </div>
+            <div class="form-group">
+              <label for="qr-color-light" class="form-label">背景色</label>
+              <input type="color" id="qr-color-light" class="form-color" value="#ffffff" />
+            </div>
+            <div class="form-group">
+              <label for="qr-margin" class="form-label">マージン: <span id="qr-margin-val">4</span></label>
+              <input type="range" id="qr-margin" class="form-range"
+                min="0" max="10" value="4" step="1" />
+            </div>
+          </div>
+
+          <div class="btn-group">
+            <button id="qr-generate-btn" class="btn btn-primary">
+              <i class="fa-solid fa-wand-magic-sparkles"></i> 生成
+            </button>
+            <button id="qr-clear-btn" class="btn btn-ghost">
+              <i class="fa-solid fa-trash"></i> クリア
+            </button>
+          </div>
+        </div>
+
+        <!-- プレビュー -->
+        <div class="card qr-preview-card">
+          <div id="qr-placeholder" class="preview-placeholder">
+            <i class="fa-solid fa-qrcode"></i>
+            <p>URLを入力してQRコードを生成</p>
+          </div>
+          <canvas id="qr-canvas" class="hidden"></canvas>
+          <div id="qr-actions" class="hidden preview-actions">
+            <button id="qr-download-png" class="btn btn-success">
+              <i class="fa-solid fa-download"></i> PNG保存
+            </button>
+            <button id="qr-download-svg" class="btn btn-outline">
+              <i class="fa-solid fa-download"></i> SVG保存
+            </button>
+            <button id="qr-copy-btn" class="btn btn-outline">
+              <i class="fa-solid fa-copy"></i> コピー
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== PDF→JPEG タブ ========== -->
+  <section id="panel-pdf" class="tab-panel hidden" role="tabpanel" aria-labelledby="tab-pdf">
+    <div class="panel-inner">
+      <div class="panel-header">
+        <h2><i class="fa-solid fa-file-pdf"></i> PDF → JPEG 変換</h2>
+        <p class="panel-desc">PDFをページごとにJPEG画像へ変換します（最大200MB）</p>
+      </div>
+
+      <!-- ドロップゾーン -->
+      <div id="pdf-dropzone" class="dropzone card" role="button"
+           tabindex="0" aria-label="PDFファイルをドロップまたはクリックして選択">
+        <i class="fa-solid fa-file-pdf dropzone-icon"></i>
+        <p class="dropzone-title">PDFファイルをドラッグ＆ドロップ</p>
+        <p class="dropzone-sub">またはクリックして選択</p>
+        <p class="dropzone-hint">対応形式: PDF / 最大200MB</p>
+        <input type="file" id="pdf-input" class="file-input-hidden"
+               accept=".pdf,application/pdf" aria-hidden="true" />
+      </div>
+
+      <!-- 設定 -->
+      <div class="card settings-card">
+        <div class="form-row">
+          <div class="form-group">
+            <label for="pdf-quality" class="form-label">品質: <span id="pdf-quality-val">90</span>%</label>
+            <input type="range" id="pdf-quality" class="form-range" min="10" max="100" value="90" step="5" />
+          </div>
+          <div class="form-group">
+            <label for="pdf-scale" class="form-label">解像度倍率: <span id="pdf-scale-val">2</span>x</label>
+            <input type="range" id="pdf-scale" class="form-range" min="1" max="4" value="2" step="0.5" />
+          </div>
+          <div class="form-group">
+            <label for="pdf-page-range" class="form-label">ページ範囲</label>
+            <input type="text" id="pdf-page-range" class="form-input"
+                   placeholder="例: 1-3,5,7-9（空欄=全ページ）" />
+          </div>
+        </div>
+      </div>
+
+      <!-- 結果エリア -->
+      <div id="pdf-results" class="hidden">
+        <div class="results-header">
+          <span id="pdf-result-count" class="result-count"></span>
+          <div class="btn-group">
+            <button id="pdf-download-all" class="btn btn-success">
+              <i class="fa-solid fa-file-zipper"></i> まとめてZIP
+            </button>
+            <button id="pdf-clear-btn" class="btn btn-ghost">
+              <i class="fa-solid fa-trash"></i> クリア
+            </button>
+          </div>
+        </div>
+        <div id="pdf-preview-grid" class="preview-grid"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== 画像変換 タブ ========== -->
+  <section id="panel-img" class="tab-panel hidden" role="tabpanel" aria-labelledby="tab-img">
+    <div class="panel-inner">
+      <div class="panel-header">
+        <h2><i class="fa-solid fa-image"></i> 画像フォーマット変換</h2>
+        <p class="panel-desc">PNG / JPEG / WebP / BMP を相互変換（複数ファイル一括対応）</p>
+      </div>
+
+      <!-- ドロップゾーン -->
+      <div id="img-dropzone" class="dropzone card" role="button"
+           tabindex="0" aria-label="画像ファイルをドロップまたはクリックして選択">
+        <i class="fa-solid fa-images dropzone-icon"></i>
+        <p class="dropzone-title">画像ファイルをドラッグ＆ドロップ</p>
+        <p class="dropzone-sub">またはクリックして選択（複数可）</p>
+        <p class="dropzone-hint">対応形式: PNG, JPEG, WebP, BMP, GIF / 最大50MB/枚</p>
+        <input type="file" id="img-input" class="file-input-hidden"
+               accept="image/*" multiple aria-hidden="true" />
+      </div>
+
+      <!-- 設定 -->
+      <div class="card settings-card">
+        <div class="form-row">
+          <div class="form-group">
+            <label for="img-format" class="form-label">変換先フォーマット</label>
+            <select id="img-format" class="form-select">
+              <option value="image/jpeg">JPEG (.jpg)</option>
+              <option value="image/png" selected>PNG (.png)</option>
+              <option value="image/webp">WebP (.webp)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="img-quality" class="form-label">品質: <span id="img-quality-val">90</span>%</label>
+            <input type="range" id="img-quality" class="form-range" min="10" max="100" value="90" step="5" />
+          </div>
+          <div class="form-group">
+            <label for="img-max-width" class="form-label">最大幅 (px, 0=そのまま)</label>
+            <input type="number" id="img-max-width" class="form-input"
+                   min="0" max="10000" value="0" placeholder="0" />
+          </div>
+        </div>
+        <div class="btn-group">
+          <button id="img-convert-btn" class="btn btn-primary">
+            <i class="fa-solid fa-arrows-rotate"></i> 一括変換
+          </button>
+        </div>
+      </div>
+
+      <!-- 結果 -->
+      <div id="img-results" class="hidden">
+        <div class="results-header">
+          <span id="img-result-count" class="result-count"></span>
+          <div class="btn-group">
+            <button id="img-download-all" class="btn btn-success">
+              <i class="fa-solid fa-file-zipper"></i> まとめてZIP
+            </button>
+            <button id="img-clear-btn" class="btn btn-ghost">
+              <i class="fa-solid fa-trash"></i> クリア
+            </button>
+          </div>
+        </div>
+        <div id="img-preview-grid" class="preview-grid"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== テキスト変換 タブ ========== -->
+  <section id="panel-text" class="tab-panel hidden" role="tabpanel" aria-labelledby="tab-text">
+    <div class="panel-inner">
+      <div class="panel-header">
+        <h2><i class="fa-solid fa-font"></i> テキスト変換</h2>
+        <p class="panel-desc">Base64・URLエンコード・HTML変換・大文字小文字など10種類以上</p>
+      </div>
+
+      <div class="text-layout">
+        <!-- 入力 -->
+        <div class="card">
+          <div class="form-group">
+            <label for="text-input" class="form-label">入力テキスト</label>
+            <textarea id="text-input" class="form-textarea" rows="8"
+              placeholder="変換したいテキストを入力してください…"></textarea>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">変換タイプ</label>
+            <div class="convert-type-grid">
+              <button class="convert-type-btn active" data-type="uppercase">大文字</button>
+              <button class="convert-type-btn" data-type="lowercase">小文字</button>
+              <button class="convert-type-btn" data-type="titlecase">タイトルケース</button>
+              <button class="convert-type-btn" data-type="base64enc">Base64 エンコード</button>
+              <button class="convert-type-btn" data-type="base64dec">Base64 デコード</button>
+              <button class="convert-type-btn" data-type="urlenc">URLエンコード</button>
+              <button class="convert-type-btn" data-type="urldec">URLデコード</button>
+              <button class="convert-type-btn" data-type="htmlenc">HTMLエスケープ</button>
+              <button class="convert-type-btn" data-type="htmldec">HTMLアンエスケープ</button>
+              <button class="convert-type-btn" data-type="reverse">文字列反転</button>
+              <button class="convert-type-btn" data-type="trim">空白トリム</button>
+              <button class="convert-type-btn" data-type="count">文字数カウント</button>
+              <button class="convert-type-btn" data-type="json-format">JSON整形</button>
+              <button class="convert-type-btn" data-type="json-minify">JSON圧縮</button>
+            </div>
+          </div>
+
+          <div class="btn-group">
+            <button id="text-convert-btn" class="btn btn-primary">
+              <i class="fa-solid fa-arrows-rotate"></i> 変換
+            </button>
+            <button id="text-clear-btn" class="btn btn-ghost">
+              <i class="fa-solid fa-trash"></i> クリア
+            </button>
+          </div>
+        </div>
+
+        <!-- 出力 -->
+        <div class="card" id="text-output-card">
+          <div class="form-group">
+            <label for="text-output" class="form-label">変換結果</label>
+            <textarea id="text-output" class="form-textarea" rows="8" readonly
+              placeholder="変換結果がここに表示されます…"></textarea>
+          </div>
+          <div class="form-group">
+            <p id="text-stats" class="text-stats"></p>
+          </div>
+          <div class="btn-group">
+            <button id="text-copy-btn" class="btn btn-outline">
+              <i class="fa-solid fa-copy"></i> コピー
+            </button>
+            <button id="text-download-btn" class="btn btn-outline">
+              <i class="fa-solid fa-download"></i> テキスト保存
+            </button>
+            <button id="text-swap-btn" class="btn btn-ghost">
+              <i class="fa-solid fa-right-left"></i> 入出力を入れ替え
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<!-- フッター -->
+<footer class="app-footer">
+  <p>
+    <i class="fa-solid fa-shield-halved"></i>
+    すべての処理はブラウザ内で完結します。ファイルはサーバーに送信されません。
+  </p>
+</footer>
+
+<!-- Scripts -->
+<script src="js/utils.js"></script>
+<script src="js/qr.js"></script>
+<script src="js/pdf.js"></script>
+<script src="js/img-convert.js"></script>
+<script src="js/text-convert.js"></script>
+<script src="js/main.js"></script>
+
+</body>
+</html>
